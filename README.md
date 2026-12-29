@@ -50,3 +50,12 @@ with burned text (real-time), audio-only export.
 6. Export MP4 → progress, playable verified output, download.
 7. Re-scan exported → new scan entry; JSON/PDF report downloads.
 8. Reload page → projects restored from IndexedDB.
+
+## Automatic mode (default ON)
+Upload only: the app then runs analyze → OCR → findings + legal suggestions →
+deterministic safe-fix plan (measured black/frozen/long-silence cuts, volume
+normalisation, 0.3s fades; never random, never superficial disguise edits) →
+approval preview (Approve & export / Export without fixes / Cancel) → MP4
+export → re-scan of exported file → report. Final card shows a playable
+preview of the edited video with Download MP4 + JSON report buttons.
+Existing videos: "Auto run" on the library card or in the Editor.

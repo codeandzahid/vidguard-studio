@@ -41,6 +41,12 @@ canvas.wave{width:100%;height:90px;border:1px solid #e3e3e3;border-radius:8px}
 <input type="file" id="fileInput" accept="video/*" multiple style="max-width:420px;margin:auto">
 <p class="small">Multiple files allowed. Originals stay unchanged; edits use a separate project. Projects autosave in this browser (IndexedDB) when storage allows.</p>
 <progress id="upProg" class="hidden" max="100" value="0"></progress></div>
+<div class="card" id="autoPanel"><h3>Automatic mode</h3>
+<label style="font-size:14px"><input type="checkbox" id="autoMode" checked style="width:auto"> Auto run after upload — analyze, findings, safe legal fix plan, approval preview, export, re-scan and report. You only upload.</label>
+<p class="small">Deterministic, not random: only measured problems are fixed (black/frozen/silence cuts, volume). No superficial disguise edits, no bypass, original preserved. Export starts only after your approval tap.</p>
+<progress id="autoProg" class="hidden" max="100" value="0" style="width:100%"></progress>
+<div id="autoSteps" class="small">Waiting for upload…</div>
+<div id="autoApproval"></div></div>
 <div class="row" style="margin-top:12px">
 <div><label>Search</label><input id="search" placeholder="name"></div>
 <div><label>Sort</label><select id="sort"><option value="new">Newest</option><option value="name">Name</option><option value="size">Size</option><option value="dur">Duration</option></select></div>
@@ -56,7 +62,7 @@ canvas.wave{width:100%;height:90px;border:1px solid #e3e3e3;border-radius:8px}
 <div class="flex" style="margin:10px 0">
 <button id="undoBtn" class="ghost">Undo</button><button id="redoBtn" class="ghost">Redo</button>
 <button id="splitBtn" class="ghost">Split at playhead</button>
-<button id="analyzeBtn">Analyze</button><button id="ocrBtn" class="ghost">OCR text scan</button>
+<button id="autoBtn">Auto: analyze → fix → export</button><button id="analyzeBtn" class="ghost">Analyze</button><button id="ocrBtn" class="ghost">OCR text scan</button>
 <span id="edStatus" class="small"></span></div>
 <progress id="workProg" class="hidden" max="100" value="0"></progress>
 <div class="row">
@@ -153,13 +159,15 @@ function makeThumb(url){return new Promise((res,rej)=>{const v=document.createEl
 v.onloadeddata=()=>{v.currentTime=Math.min(1,(v.duration||2)/2)};v.onseeked=()=>{const c=document.createElement('canvas');c.width=320;c.height=180;
 c.getContext('2d').drawImage(v,0,0,320,180);res(c.toDataURL('image/jpeg',.7))};v.onerror=rej;v.src=url})}
 async function addFiles(files){const list=[...files].filter(f=>f.type.startsWith('video/')||/\.(mp4|webm|mov|mkv)$/i.test(f.name));
-if(!list.length){alert('No video files found.');return}$('upProg').classList.remove('hidden');
+if(!list.length){alert('No video files found.');return}$('upProg').classList.remove('hidden');const added=[];
 for(let i=0;i<list.length;i++){const f=list[i],url=URL.createObjectURL(f);
 try{const meta=await probe(url);const p={id:Date.now()+'-'+i+'-'+Math.random().toString(36).slice(2,7),name:f.name,file:f,url,
 size:f.size,added:Date.now(),meta,settings:defaults(meta.duration),analysis:null,ocr:[],checklist:{},evidence:'',scanHistory:[],history:[],exported:null,thumb:await makeThumb(url).catch(()=> '')};
-projects.unshift(p);await saveProject(p)}catch(e){alert(f.name+': '+e.message)}
+projects.unshift(p);added.push(p);await saveProject(p)}catch(e){alert(f.name+': '+e.message)}
 $('upProg').value=(i+1)/list.length*100;renderLib()}
-$('upProg').classList.add('hidden');if(projects.length)openEditor(projects[0].id)}
+$('upProg').classList.add('hidden');
+if(added.length&&$('autoMode').checked){for(const p of added.reverse())await autoPipeline(p)}
+else if(projects.length)openEditor(projects[0].id)}
 const drop=$('drop');['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
 ['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
 drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));$('fileInput').onchange=e=>addFiles(e.target.files);
@@ -170,7 +178,7 @@ $('libCount').textContent=projects.length;
 $('library').innerHTML=list.map(p=>`<div class="card">${p.thumb?`<img class="thumb" src="${p.thumb}">`:`<video class="thumb" src="${p.url}" muted></video>`}
 <h3>${esc(p.name)}</h3><p class="small">${fmtB(p.size)} • ${fmtT(p.meta.duration)} • ${p.meta.width}×${p.meta.height}<br>
 ${p.analysis?'Analyzed '+new Date(p.analysis.at).toLocaleString():'Not analyzed'} • scans: ${p.scanHistory.length}</p>
-<div class="flex"><button onclick="openEditor('${p.id}')">Open Editor</button>
+<div class="flex"><button onclick="autoRun('${p.id}')">Auto run</button><button class="ghost" onclick="openEditor('${p.id}')">Open Editor</button>
 <button class="ghost" onclick="renameP('${p.id}')">Rename</button>
 <button class="ghost" onclick="deleteP('${p.id}')">Delete</button></div></div>`).join('')||'<p class="small">No videos yet.</p>';
 $('mergeId').innerHTML='<option value="">None</option>'+projects.filter(p=>!cur||p.id!==cur.id).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}
@@ -273,7 +281,7 @@ const w=$('wave');if(au.rms){w.classList.remove('hidden');const x=w.getContext('
 au.rms.forEach((r,i)=>{const h=Math.min(88,r*300);x.fillRect(i/au.rms.length*1000,45-h/2,Math.max(1,1000/au.rms.length-1),h)})}else w.classList.add('hidden');
 if(cur.ocr?.length)$('ocrOut').innerHTML=cur.ocr.map(o=>`<div><b>${fmtT(o.t)}</b> ${esc(o.text)||'(no text)'}</div>`).join('')}
 /* OCR lazy */
-$('ocrBtn').onclick=async()=>{if(!cur)return alert('Select a video first.');$('edStatus').textContent='Loading OCR…';
+async function runOCR(p){const curBak=cur;cur=p;
 try{if(!window.Tesseract)await new Promise((res,rej)=>{const s=document.createElement('script');
 s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';s.onload=res;s.onerror=()=>rej(new Error('OCR CDN blocked/offline'));document.head.append(s)});
 const v=document.createElement('video');v.muted=true;v.src=cur.url;await new Promise(r=>v.onloadedmetadata=r);
@@ -281,8 +289,8 @@ const c=document.createElement('canvas');c.width=640;c.height=360;const out=[];c
 for(let i=0;i<n;i++){const t=v.duration*(i+.5)/n;await new Promise(r=>{v.onseeked=r;v.currentTime=t});
 c.getContext('2d').drawImage(v,0,0,640,360);const r=await Tesseract.recognize(c,'eng');
 out.push({t:+t.toFixed(1),text:(r.data.text||'').trim().replace(/\s+/g,' ')});$('edStatus').textContent='OCR '+(i+1)+'/'+n}
-cur.ocr=out;await saveProject(cur);renderAnalysis();$('edStatus').textContent='OCR done.';
-document.querySelector('[data-tab="analysis"]').click()}catch(e){$('edStatus').textContent='OCR unsupported here: '+e.message}};
+p.ocr=out;await saveProject(p);renderAnalysis();$('edStatus').textContent='OCR done.';return out}catch(e){$('edStatus').textContent='OCR unsupported here: '+e.message;return null}finally{cur=curBak}}
+$('ocrBtn').onclick=async()=>{if(!cur)return alert('Select a video first.');$('edStatus').textContent='Loading OCR…';const r=await runOCR(cur);if(r)document.querySelector('[data-tab="analysis"]').click()};
 /* Findings + fix engine */
 function findings(p){const a=p?.analysis;if(!a)return[];const out=[];
 if(a.duplicateFrames.length)out.push({sev:'Review',title:'Repeated/similar frames inside this video',t:a.duplicateFrames[0].b,
@@ -418,10 +426,12 @@ await done;const blob=new Blob(chunks,{type:'video/webm'});cur.exported=blob;$('
 $('expStatus').textContent='WebM ready: '+fmtB(blob.size);
 $('exportOut').innerHTML='<button id="dlWebm">Download edited WebM</button>';
 $('dlWebm').onclick=()=>download(blob,cur.name.replace(/\.[^.]+$/,'')+'-edited.webm')}catch(e){$('expStatus').textContent='WebM export unsupported: '+e.message}};
+async function rescanExported(p){const r=await analyze(p,p.exported);
+p.scanHistory.push({at:Date.now(),rescan:true,scenes:r.scenes.length,duplicates:r.duplicateFrames.length,black:r.blackFrames.length});
+await saveProject(p);return r}
 $('rescanBtn').onclick=async()=>{if(!cur?.exported)return alert('Export first, then re-scan.');
-$('expStatus').textContent='Re-scanning exported file…';const r=await analyze(cur,cur.exported);
-cur.scanHistory.push({at:Date.now(),rescan:true,scenes:r.scenes.length,duplicates:r.duplicateFrames.length,black:r.blackFrames.length});
-await saveProject(cur);$('expStatus').textContent=`Re-scan: ${r.scenes.length} scenes, ${r.duplicateFrames.length} duplicate pairs, ${r.blackFrames.length} black samples. Unresolved findings stay in Findings tab.`;renderReport()};
+$('expStatus').textContent='Re-scanning exported file…';const r=await rescanExported(cur);
+$('expStatus').textContent=`Re-scan: ${r.scenes.length} scenes, ${r.duplicateFrames.length} duplicate pairs, ${r.blackFrames.length} black samples. Unresolved findings stay in Findings tab.`;renderReport()};
 $('baPlay').onclick=()=>{$('baOrig').currentTime=0;$('baEdit').currentTime=0;$('baOrig').play();$('baEdit').play()};
 /* Report + QC */
 function reportObj(){if(!cur)return{};const a=cur.analysis;return{tool:'VidGuard Studio',generated:new Date().toISOString(),
@@ -444,6 +454,83 @@ $('jsonBtn').onclick=()=>{if(cur)download(new Blob([JSON.stringify(reportObj(),n
 $('pdfBtn').onclick=()=>{if(!cur)return;const w=window.open('','_blank');
 w.document.write('<title>VidGuard Report</title><h1>VidGuard Studio Report</h1><pre style="white-space:pre-wrap;font-family:monospace">'
 +esc(JSON.stringify(reportObj(),null,2))+'</pre>');w.document.close();w.print()};
+
+/* ---------- Automatic pipeline: upload -> analyze -> findings -> approval -> export -> rescan -> report ---------- */
+let autoBusy=false,autoResolve=null;
+function autoStep(txt,pct){$('autoProg').classList.remove('hidden');$('autoProg').value=pct;
+$('autoSteps').innerHTML=txt;$('edStatus').textContent=txt.replace(/<[^>]+>/g,'')}
+function mergeRanges(ranges,dur){const r=ranges.filter(x=>x.end>x.start).sort((a,b)=>a.start-b.start);const out=[];
+for(const x of r){const a=Math.max(0,x.start),b=Math.min(dur,x.end);if(out.length&&a<=out[out.length-1].end+.3)out[out.length-1].end=Math.max(out[out.length-1].end,b);else out.push({start:a,end:b})}return out}
+function keepSegments(cuts,dur){const segs=[];let t=0;for(const c of cuts){if(c.start-t>=.4)segs.push({start:+t.toFixed(2),end:+c.start.toFixed(2)});t=Math.max(t,c.end)}
+if(dur-t>=.4)segs.push({start:+t.toFixed(2),end:+dur.toFixed(2)});return segs}
+function buildAutoPlan(p){const a=p.analysis,dur=p.meta.duration,plan=[],cuts=[];
+const pts=[...a.blackFrames.map(t=>({start:t-.4,end:t+.4,kind:'black'})),
+...a.frozenFrames.map(t=>({start:t-.4,end:t+.4,kind:'frozen'}))];
+const sil=(a.audio?.silence||[]).filter(r=>r.end-r.start>=1.2).map(r=>({start:r.start+.2,end:r.end-.2,kind:'silence'}));
+const all=mergeRanges([...pts,...sil],dur);
+const totalCut=all.reduce((x,c)=>x+(c.end-c.start),0);
+let segments=[];
+if(all.length&&totalCut<dur*.6){segments=keepSegments(all,dur);
+if(segments.length&&segments.reduce((x,g)=>x+g.end-g.start,0)>=1){cuts.push(...all);
+plan.push('Cut '+all.length+' measured bad section(s): '+all.map(c=>fmtT(c.start)+'–'+fmtT(c.end)).join(', ')+' (black/frozen/long silence only)')}
+else segments=[]}
+else if(all.length)plan.push('Bad sections cover most of the video — not auto-cutting; review manually.');
+let volume=1;const peak=a.audio?.peak;
+if(peak&&peak>0){volume=Math.min(1.5,Math.max(.4,+(0.89/peak).toFixed(2)));
+if(Math.abs(volume-1)>.05)plan.push('Volume ×'+volume+' (measured peak '+peak+' → target 0.89; fixes clipping/too-quiet)');else volume=1}
+if(a.audio?.error)plan.push('Audio could not be decoded here ('+a.audio.error+') — volume left unchanged.');
+plan.push('Fade in/out 0.3s for clean start/end.');
+const sugg=findings(p).filter(f=>['Rights','Review'].includes(f.sev)).map(f=>f.title+': '+f.rec);
+return{segments,volume,fadeIn:.3,fadeOut:.3,plan,sugg,cuts}}
+window.autoRun=id=>{const p=projects.find(x=>x.id===id);if(p)autoPipeline(p)};
+$('autoBtn').onclick=()=>{if(!cur)return alert('Select a video first.');autoPipeline(cur)};
+async function autoPipeline(p){if(autoBusy){alert('Automatic run already in progress.');return}
+autoBusy=true;$('autoApproval').innerHTML='';
+try{cur=p;$('edTitle').textContent='Editor — '+p.name;$('preview').src=p.url;$('baOrig').src=p.url;syncSettings();
+autoStep('1/6 Analyzing <b>'+esc(p.name)+'</b> locally…',10);await analyze(p);
+autoStep('2/6 OCR text scan…',30);const ocr=await runOCR(p);cur=p;
+autoStep('3/6 Findings + legal fix plan ready.',45);
+const plan=buildAutoPlan(p);p.autoPlan={at:Date.now(),...plan};await saveProject(p);
+renderAnalysis();renderFindings();renderReport();
+const list=findings(p);
+$('autoApproval').innerHTML=`<div class="card"><b>Approval preview — ${esc(p.name)}</b>
+<p class="small">Measured: ${p.analysis.scenes.length} scenes, ${p.analysis.blackFrames.length} black, ${p.analysis.frozenFrames.length} frozen, ${p.analysis.duplicateFrames.length} duplicate pairs${ocr?', OCR frames '+ocr.length:(', OCR skipped/unsupported')}.<br>
+<b>Auto edit plan:</b><br>${plan.plan.map(esc).join('<br>')}<br>
+<b>Legal suggestions (you must do these; tool cannot):</b><br>${plan.sugg.map(esc).join('<br>')||'none'}<br>
+Original file stays unchanged. No bypass, no fake originality, no clearance guarantee.</p>
+<div class="flex"><button id="autoApprove">Approve & export</button>
+<button id="autoNoFix" class="ghost">Export without fixes</button>
+<button id="autoCancel" class="ghost">Cancel (keep analysis)</button></div></div>`;
+document.querySelector('[data-tab="library"]').click();
+$('autoPanel').scrollIntoView({behavior:'smooth'});
+const choice=await new Promise(res=>{autoResolve=res;
+$('autoApprove').onclick=()=>res('fix');$('autoNoFix').onclick=()=>res('plain');$('autoCancel').onclick=()=>res('cancel')});
+$('autoApproval').innerHTML='';
+if(choice==='cancel'){autoStep('Cancelled. Analysis, findings and report are ready in the tabs.',45);return}
+if(choice==='fix'){pushUndo();const s=p.settings;
+if(plan.segments.length)s.segments=plan.segments;
+s.volume=plan.volume;s.fadeIn=plan.fadeIn;s.fadeOut=plan.fadeOut;
+p.history.push({at:Date.now(),action:'auto-fix-approved',plan:plan.plan});await saveProject(p);
+syncSettings();renderSegments()}
+autoStep('4/6 Exporting MP4 locally (FFmpeg)… first load can take a while.',60);
+$('expH').value=p.meta.height>720?'1080':'720';
+await runExport(false);
+autoStep('5/6 Re-scanning exported file…',85);const r=await rescanExported(p);
+autoStep('6/6 Done. Export verified playable, re-scan: '+r.scenes.length+' scenes, '+r.blackFrames.length+' black, '+r.duplicateFrames.length+' duplicate pairs. Report ready below.',100);
+renderReport();
+const prevUrl=URL.createObjectURL(p.exported);
+$('autoApproval').innerHTML=`<div class="card"><b>Ready — ${esc(p.name)}</b>
+<video controls playsinline src="${prevUrl}" style="width:100%;max-height:60vh;background:#000;border-radius:8px;margin:8px 0"></video>
+<p class="small">${esc($('expStatus').textContent)}<br>Preview upar hai — play karke check karo, phir download karo. Unresolved rights/review items stay in Findings & Originality tab.</p>
+<div class="flex"><button id="autoDl">Download edited MP4</button>
+<button id="autoJson" class="ghost">Download JSON report</button>
+<button id="autoView" class="ghost">View report & before/after</button></div></div>`;
+$('autoDl').onclick=()=>download(p.exported,p.name.replace(/\.[^.]+$/,'')+'-edited.mp4');
+$('autoJson').onclick=()=>download(new Blob([JSON.stringify(reportObj(),null,2)],{type:'application/json'}),'vidguard-report.json');
+$('autoView').onclick=()=>document.querySelector('[data-tab="report"]').click();
+}catch(e){autoStep('Automatic run stopped: '+esc(e.message)+' — analysis/findings so far are kept; manual tabs still work.',0)}
+finally{autoBusy=false;autoResolve=null}}
+
 renderAssets();restore();
 </script>
 </body></html>
