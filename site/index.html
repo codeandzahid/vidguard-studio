@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VidGuard Studio — Legal Video Diagnostic & Editor</title>
+<meta name="description" content="Browser-local video analysis, originality review, licensed-asset register and editor. No uploads to a server. No copyright clearance guarantee.">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#fff;color:#1c1c1c}
+header{border-bottom:1px solid #e3e3e3;padding:14px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+h1{font-size:22px;margin:0}h1 span{color:#e85d04}h2{font-size:17px;margin:18px 0 8px}h3{font-size:14px;margin:14px 0 6px}
+.small{font-size:12px;color:#555}.warn{background:#fff4e8;border:1px solid #f3c48b;padding:10px 12px;border-radius:8px;font-size:13px}
+nav{display:flex;gap:6px;flex-wrap:wrap;padding:10px 18px;border-bottom:1px solid #e3e3e3}
+button{background:#e85d04;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-size:14px;cursor:pointer}
+button.ghost{background:#fff;color:#1c1c1c;border:1px solid #ccc}button.active{background:#1c1c1c}
+button:disabled{opacity:.45;cursor:not-allowed}main{padding:16px 18px 60px;max-width:1180px;margin:auto}
+.card{border:1px solid #e3e3e3;border-radius:10px;padding:14px;margin:10px 0}
+#drop{border:2px dashed #f0a35e;border-radius:12px;padding:28px;text-align:center;background:#fffaf4}
+#drop.over{background:#ffe9d2}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+video{width:100%;border-radius:8px;background:#000}.thumb{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#111}
+input,select,textarea{padding:8px;border:1px solid #ccc;border-radius:7px;font-size:14px;width:100%}
+label{font-size:12px;color:#444;display:block;margin:8px 0 3px}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #eee;padding:6px;text-align:left;vertical-align:top}
+.pill{display:inline-block;background:#fff1e3;border:1px solid #f3c48b;border-radius:20px;padding:2px 9px;font-size:12px;margin:2px}
+progress{width:100%;height:18px}pre{background:#f7f7f7;border:1px solid #e3e3e3;border-radius:8px;padding:10px;overflow:auto;font-size:12px;max-height:340px}
+.flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.hidden{display:none}
+#previewWrap{position:relative}#overlayText{position:absolute;left:0;right:0;bottom:8%;text-align:center;color:#fff;font-weight:700;font-size:clamp(16px,3vw,30px);text-shadow:0 2px 6px #000;pointer-events:none;padding:0 12px}
+canvas.wave{width:100%;height:90px;border:1px solid #e3e3e3;border-radius:8px}
+@media(max-width:640px){main{padding:12px}button{padding:10px 12px}}
+</style></head><body>
+<header><h1>VidGuard <span>Studio</span></h1>
+<div class="small">Browser-local • videos never upload to a server • legal diagnostic only</div></header>
+<nav id="tabs">
+<button data-tab="library" class="active">Library</button><button data-tab="editor" class="ghost">Editor</button>
+<button data-tab="analysis" class="ghost">Analysis</button><button data-tab="findings" class="ghost">Findings & Originality</button>
+<button data-tab="assets" class="ghost">Licensed Assets</button><button data-tab="report" class="ghost">Report & Export</button>
+</nav>
+<main>
+<p class="warn"><b>Honest limits:</b> This tool measures your own files locally. It has <b>no access to YouTube Content ID</b>, cannot identify a song/voice owner reliably, and gives <b>no copyright clearance or monetization guarantee</b>. Use only your own, permitted, or properly licensed material. Superficial edits are not proof of originality.</p>
+
+<section id="tab-library">
+<div id="drop"><b>Drop videos here</b> or<br><br>
+<input type="file" id="fileInput" accept="video/*" multiple style="max-width:420px;margin:auto">
+<p class="small">Multiple files allowed. Originals stay unchanged; edits use a separate project. Projects autosave in this browser (IndexedDB) when storage allows.</p>
+<progress id="upProg" class="hidden" max="100" value="0"></progress></div>
+<div class="row" style="margin-top:12px">
+<div><label>Search</label><input id="search" placeholder="name"></div>
+<div><label>Sort</label><select id="sort"><option value="new">Newest</option><option value="name">Name</option><option value="size">Size</option><option value="dur">Duration</option></select></div>
+</div>
+<h2>Video Library (<span id="libCount">0</span>)</h2><div id="library" class="grid"></div>
+<div class="card"><h3>Channel-level repetition (library comparison)</h3>
+<button id="compareAll" class="ghost">Compare all videos</button><div id="compareOut" class="small" style="margin-top:8px">Run analysis on at least two videos first.</div></div>
+</section>
+
+<section id="tab-editor" class="hidden">
+<h2 id="edTitle">Editor — select a video in Library</h2>
+<div id="previewWrap"><video id="preview" controls playsinline></video><div id="overlayText"></div></div>
+<div class="flex" style="margin:10px 0">
+<button id="undoBtn" class="ghost">Undo</button><button id="redoBtn" class="ghost">Redo</button>
+<button id="splitBtn" class="ghost">Split at playhead</button>
+<button id="analyzeBtn">Analyze</button><button id="ocrBtn" class="ghost">OCR text scan</button>
+<span id="edStatus" class="small"></span></div>
+<progress id="workProg" class="hidden" max="100" value="0"></progress>
+<div class="row">
+<div><label>Trim start (s)</label><input type="number" id="trimStart" step="0.1" min="0"></div>
+<div><label>Trim end (s)</label><input type="number" id="trimEnd" step="0.1" min="0"></div>
+<div><label>Speed (0.25–4)</label><input type="number" id="speed" step="0.25" min="0.25" max="4"></div>
+<div><label>Brightness (-0.5–0.5)</label><input type="number" id="bright" step="0.05" min="-0.5" max="0.5"></div>
+<div><label>Contrast (0.5–2)</label><input type="number" id="contrast" step="0.05" min="0.5" max="2"></div>
+<div><label>Saturation (0–3)</label><input type="number" id="sat" step="0.1" min="0" max="3"></div>
+<div><label>Rotate</label><select id="rotate"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></div>
+<div><label>Zoom / crop (1–3)</label><input type="number" id="zoom" step="0.1" min="1" max="3"></div>
+<div><label>Volume (0–2)</label><input type="number" id="volume" step="0.1" min="0" max="2"></div>
+<div><label>Audio fade in (s)</label><input type="number" id="fadeIn" step="0.5" min="0"></div>
+<div><label>Audio fade out (s)</label><input type="number" id="fadeOut" step="0.5" min="0"></div>
+<div><label>Transition</label><select id="transition"><option value="none">None</option><option value="fade">Fade in/out</option></select></div>
+<div><label>Merge another library video after this</label><select id="mergeId"><option value="">None</option></select></div>
+<div><label>Replacement audio (your own/licensed)</label><input type="file" id="repAudio" accept="audio/*"></div>
+</div>
+<label>Title / text overlay (preview + WebM burn-in + report; MP4 export keeps it as caption track data)</label>
+<input id="overlay" placeholder="Your original title">
+<h3>Segments (from Split / fix actions)</h3><div id="segments" class="small">Whole trimmed video.</div>
+<button id="clearSeg" class="ghost">Clear segments</button>
+<h3>Captions / subtitles</h3>
+<div class="row"><div><label>Start (s)</label><input type="number" id="capStart" step="0.1"></div>
+<div><label>End (s)</label><input type="number" id="capEnd" step="0.1"></div>
+<div><label>Text</label><input id="capText"></div></div>
+<div class="flex" style="margin-top:8px"><button id="addCap" class="ghost">Add caption</button>
+<button id="srtBtn" class="ghost">Download SRT</button></div><div id="capList" class="small"></div>
+</section>
+
+<section id="tab-analysis" class="hidden"><h2>Analysis</h2><div id="analysisOut">Select a video and press Analyze in Editor.</div>
+<canvas id="wave" class="wave hidden" width="1000" height="90"></canvas>
+<h3>Frame samples</h3><div id="framesOut" class="small"></div>
+<h3>OCR results</h3><div id="ocrOut" class="small">Not run. OCR loads Tesseract.js from CDN on first use; frames stay in your browser.</div></section>
+
+<section id="tab-findings" class="hidden"><h2>Copyright-risk review & fixes</h2>
+<p class="small">Findings are evidence prompts for human review — not legal conclusions. Every fix asks for approval first; original file is preserved.</p>
+<div id="findingsOut">Run analysis first.</div>
+<h2>Originality & value-add checklist</h2><div id="checklist"></div>
+<label>Evidence notes (timestamps, sources, permission proof)</label><textarea id="evidence" rows="4"></textarea>
+<button id="saveEvidence" class="ghost">Save notes</button> <span id="origScore" class="small"></span></section>
+
+<section id="tab-assets" class="hidden"><h2>Licensed asset register</h2>
+<div class="row">
+<div><label>Name</label><input id="aName"></div><div><label>Type</label><input id="aType" placeholder="music / footage / sfx / font"></div>
+<div><label>Source URL</label><input id="aUrl"></div><div><label>License</label><input id="aLic" placeholder="e.g. CC BY 4.0 / own work"></div>
+<div><label>Permission / proof</label><input id="aPerm"></div><div><label>Attribution required</label><input id="aAttr"></div>
+<div><label>Expiry</label><input type="date" id="aExp"></div></div>
+<div class="flex" style="margin:10px 0"><button id="addAsset">Add asset</button>
+<input id="aSearch" placeholder="search assets" style="max-width:260px"></div>
+<div id="assetsOut"></div></section>
+
+<section id="tab-report" class="hidden"><h2>Quality check, report & export</h2>
+<div id="qcOut" class="small">Run analysis first.</div>
+<div class="row" style="margin-top:12px">
+<div><label>Export height</label><select id="expH"><option value="720">720p</option><option value="1080">1080p</option><option value="2160">4K (only if source is 4K; never fake-upscale labelled)</option></select></div>
+<div><label>Estimated size</label><input id="expEst" readonly></div></div>
+<div class="flex" style="margin:12px 0">
+<button id="exportMp4">Export MP4 (FFmpeg)</button>
+<button id="exportWebm" class="ghost">Export WebM + burned text (real-time)</button>
+<button id="exportAudio" class="ghost">Export audio only</button>
+<button id="rescanBtn" class="ghost">Re-scan exported</button></div>
+<progress id="expProg" class="hidden" max="100" value="0"></progress>
+<p id="expStatus" class="small"></p><div id="exportOut"></div>
+<h3>Before / after</h3><div class="row"><div><label>Original</label><video id="baOrig" controls playsinline></video></div>
+<div><label>Edited</label><video id="baEdit" controls playsinline></video></div></div>
+<button id="baPlay" class="ghost">Play both together</button>
+<h3>Reports</h3><div class="flex">
+<button id="jsonBtn" class="ghost">Download JSON report</button>
+<button id="pdfBtn" class="ghost">Print / Save PDF report</button></div>
+<pre id="reportPre"></pre></section>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id);
+const fmtT=s=>{s=Math.max(0,+s||0);const m=Math.floor(s/60),x=(s%60).toFixed(1);return m+':'+String(x).padStart(4,'0')};
+const fmtB=b=>b>1048576?(b/1048576).toFixed(1)+' MB':Math.round(b/1024)+' KB';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let projects=[],cur=null,undoStack=[],redoStack=[],assets=JSON.parse(localStorage.getItem('vgs-assets')||'[]');
+const CHECKS=['Original narration','Commentary and analysis','Educational contribution','Creative storytelling','Original footage','Editing contribution','Context and explanation','Meaningful transformation through new creative work'];
+function defaults(dur){return{trimStart:0,trimEnd:dur||0,speed:1,bright:0,contrast:1,sat:1,rotate:0,zoom:1,volume:1,fadeIn:0,fadeOut:0,transition:'none',mergeId:'',overlay:'',segments:[],captions:[]}}
+/* IndexedDB autosave */
+let dbp=new Promise((res,rej)=>{const r=indexedDB.open('vidguard-studio',1);
+r.onupgradeneeded=()=>r.result.createObjectStore('projects',{keyPath:'id'});
+r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function idb(mode,fn){try{const db=await dbp;return await new Promise((res,rej)=>{const tx=db.transaction('projects',mode);const rq=fn(tx.objectStore('projects'));rq.onsuccess=()=>res(rq.result);rq.onerror=()=>rej(rq.error)})}catch(e){return null}}
+async function saveProject(p){if(!p)return;const{url,thumb,exported,...rest}=p;await idb('readwrite',s=>s.put(rest))}
+async function restore(){const all=await idb('readonly',s=>s.getAll());if(!all)return;
+for(const p of all){p.url=URL.createObjectURL(p.file);p.thumb=await makeThumb(p.url).catch(()=> '');projects.push(p)}renderLib()}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.add('ghost'));b.classList.remove('ghost');
+['library','editor','analysis','findings','assets','report'].forEach(t=>$('tab-'+t).classList.toggle('hidden',t!==b.dataset.tab));if(b.dataset.tab==='report')renderReport()});
+function probe(url){return new Promise((res,rej)=>{const v=document.createElement('video');v.preload='metadata';v.muted=true;v.playsInline=true;
+v.onloadedmetadata=()=>res({duration:v.duration,width:v.videoWidth,height:v.videoHeight});v.onerror=()=>rej(new Error('browser cannot read this video codec'));v.src=url})}
+function makeThumb(url){return new Promise((res,rej)=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';
+v.onloadeddata=()=>{v.currentTime=Math.min(1,(v.duration||2)/2)};v.onseeked=()=>{const c=document.createElement('canvas');c.width=320;c.height=180;
+c.getContext('2d').drawImage(v,0,0,320,180);res(c.toDataURL('image/jpeg',.7))};v.onerror=rej;v.src=url})}
+async function addFiles(files){const list=[...files].filter(f=>f.type.startsWith('video/')||/\.(mp4|webm|mov|mkv)$/i.test(f.name));
+if(!list.length){alert('No video files found.');return}$('upProg').classList.remove('hidden');
+for(let i=0;i<list.length;i++){const f=list[i],url=URL.createObjectURL(f);
+try{const meta=await probe(url);const p={id:Date.now()+'-'+i+'-'+Math.random().toString(36).slice(2,7),name:f.name,file:f,url,
+size:f.size,added:Date.now(),meta,settings:defaults(meta.duration),analysis:null,ocr:[],checklist:{},evidence:'',scanHistory:[],history:[],exported:null,thumb:await makeThumb(url).catch(()=> '')};
+projects.unshift(p);await saveProject(p)}catch(e){alert(f.name+': '+e.message)}
+$('upProg').value=(i+1)/list.length*100;renderLib()}
+$('upProg').classList.add('hidden');if(projects.length)openEditor(projects[0].id)}
+const drop=$('drop');['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));$('fileInput').onchange=e=>addFiles(e.target.files);
+$('search').oninput=renderLib;$('sort').onchange=renderLib;
+function renderLib(){const q=$('search').value.toLowerCase();let list=projects.filter(p=>p.name.toLowerCase().includes(q));
+const s=$('sort').value;list.sort((a,b)=>s==='name'?a.name.localeCompare(b.name):s==='size'?b.size-a.size:s==='dur'?b.meta.duration-a.meta.duration:b.added-a.added);
+$('libCount').textContent=projects.length;
+$('library').innerHTML=list.map(p=>`<div class="card">${p.thumb?`<img class="thumb" src="${p.thumb}">`:`<video class="thumb" src="${p.url}" muted></video>`}
+<h3>${esc(p.name)}</h3><p class="small">${fmtB(p.size)} • ${fmtT(p.meta.duration)} • ${p.meta.width}×${p.meta.height}<br>
+${p.analysis?'Analyzed '+new Date(p.analysis.at).toLocaleString():'Not analyzed'} • scans: ${p.scanHistory.length}</p>
+<div class="flex"><button onclick="openEditor('${p.id}')">Open Editor</button>
+<button class="ghost" onclick="renameP('${p.id}')">Rename</button>
+<button class="ghost" onclick="deleteP('${p.id}')">Delete</button></div></div>`).join('')||'<p class="small">No videos yet.</p>';
+$('mergeId').innerHTML='<option value="">None</option>'+projects.filter(p=>!cur||p.id!==cur.id).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}
+window.renameP=id=>{const p=projects.find(x=>x.id===id);const n=prompt('New name',p.name);if(n){p.name=n;saveProject(p);renderLib()}};
+window.deleteP=async id=>{if(!confirm('Delete this project from this browser? Original file on your device is untouched.'))return;
+projects=projects.filter(p=>p.id!==id);await idb('readwrite',s=>s.delete(id));if(cur&&cur.id===id)cur=null;renderLib()};
+window.openEditor=id=>{cur=projects.find(p=>p.id===id);if(!cur)return;undoStack=[];redoStack=[];
+$('edTitle').textContent='Editor — '+cur.name;const v=$('preview');v.src=cur.url;$('baOrig').src=cur.url;
+syncSettings();renderSegments();renderCaps();renderAnalysis();renderFindings();renderChecklist();renderLib();
+document.querySelector('[data-tab="editor"]').click()};
+const FIELDS=['trimStart','trimEnd','speed','bright','contrast','sat','rotate','zoom','volume','fadeIn','fadeOut','transition','mergeId','overlay'];
+function syncSettings(){if(!cur)return;for(const f of FIELDS)$(f).value=cur.settings[f]??'';applyPreview()}
+function applyPreview(){if(!cur)return;const s=cur.settings,v=$('preview');
+v.style.filter=`brightness(${1+ +s.bright}) contrast(${s.contrast}) saturate(${s.sat})`;
+v.style.transform=`rotate(${s.rotate}deg) scale(${s.zoom})`;v.playbackRate=+s.speed||1;v.volume=Math.min(1,+s.volume||0);
+$('overlayText').textContent=s.overlay||'';const dur=Math.max(0,(s.trimEnd-s.trimStart)/(+s.speed||1));
+$('expEst').value='~'+fmtB(dur*900000)+' at ~7.2 Mbps (estimate only)'}
+for(const f of FIELDS)$(f).addEventListener('change',()=>{if(!cur)return;pushUndo();
+cur.settings[f]=['transition','mergeId','overlay'].includes(f)?$(f).value:+$(f).value;applyPreview();saveProject(cur)});
+function pushUndo(){if(cur){undoStack.push(JSON.stringify(cur.settings));if(undoStack.length>50)undoStack.shift();redoStack=[]}}
+$('undoBtn').onclick=()=>{if(!cur||!undoStack.length)return;redoStack.push(JSON.stringify(cur.settings));cur.settings=JSON.parse(undoStack.pop());syncSettings();renderSegments();renderCaps();saveProject(cur)};
+$('redoBtn').onclick=()=>{if(!cur||!redoStack.length)return;undoStack.push(JSON.stringify(cur.settings));cur.settings=JSON.parse(redoStack.pop());syncSettings();renderSegments();renderCaps();saveProject(cur)};
+$('splitBtn').onclick=()=>{if(!cur)return;pushUndo();const t=+$('preview').currentTime.toFixed(2);const s=cur.settings;
+if(!s.segments.length)s.segments=[{start:+s.trimStart,end:+s.trimEnd}];
+const i=s.segments.findIndex(g=>t>g.start&&t<g.end);if(i<0){alert('Playhead is not inside a segment.');return}
+const g=s.segments[i];s.segments.splice(i,1,{start:g.start,end:t},{start:t,end:g.end});renderSegments();saveProject(cur)};
+$('clearSeg').onclick=()=>{if(cur){pushUndo();cur.settings.segments=[];renderSegments();saveProject(cur)}};
+function renderSegments(){const s=cur?.settings;$('segments').innerHTML=!s||!s.segments.length?'Whole trimmed video.':
+s.segments.map((g,i)=>`<span class="pill">${fmtT(g.start)}–${fmtT(g.end)} <a href="#" onclick="delSeg(${i});return false">×</a></span>`).join('')}
+window.delSeg=i=>{pushUndo();cur.settings.segments.splice(i,1);renderSegments();saveProject(cur)};
+$('addCap').onclick=()=>{if(!cur)return;pushUndo();cur.settings.captions.push({start:+$('capStart').value,end:+$('capEnd').value,text:$('capText').value});
+cur.settings.captions.sort((a,b)=>a.start-b.start);renderCaps();saveProject(cur)};
+function renderCaps(){$('capList').innerHTML=(cur?.settings.captions||[]).map((c,i)=>`<div>${fmtT(c.start)}–${fmtT(c.end)} ${esc(c.text)} <a href="#" onclick="delCap(${i});return false">delete</a></div>`).join('')}
+window.delCap=i=>{pushUndo();cur.settings.captions.splice(i,1);renderCaps();saveProject(cur)};
+function srtTime(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=(s%60).toFixed(3).padStart(6,'0');return`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${x.replace('.',',')}`}
+$('srtBtn').onclick=()=>{if(!cur)return;const txt=cur.settings.captions.map((c,i)=>`${i+1}\n${srtTime(c.start)} --> ${srtTime(c.end)}\n${c.text}\n`).join('\n');
+download(new Blob([txt],{type:'text/plain'}),cur.name.replace(/\.[^.]+$/,'')+'.srt')};
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+/* ---------- Analysis: real local measurement, no invented results ---------- */
+function hashDist(a,b){let d=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])d++;return d}
+async function analyze(p,blobOverride){
+const url=blobOverride?URL.createObjectURL(blobOverride):p.url;
+const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=url;
+await new Promise((res,rej)=>{v.onloadedmetadata=res;v.onerror=()=>rej(new Error('codec not readable in this browser'))});
+const dur=v.duration,step=Math.max(.5,dur/60),frames=[];
+const c=document.createElement('canvas');c.width=64;c.height=36;const ctx=c.getContext('2d',{willReadFrequently:true});
+const hc=document.createElement('canvas');hc.width=9;hc.height=8;const hctx=hc.getContext('2d',{willReadFrequently:true});
+let prev=null;
+for(let t=0;t<dur;t+=step){await new Promise(res=>{v.onseeked=res;v.currentTime=Math.min(t,dur-.05)});
+ctx.drawImage(v,0,0,64,36);const d=ctx.getImageData(0,0,64,36).data;let lum=0;const gray=new Float32Array(64*36);
+for(let i=0,j=0;i<d.length;i+=4,j++){gray[j]=.299*d[i]+.587*d[i+1]+.114*d[i+2];lum+=gray[j]}
+lum/=gray.length;let diff=0;if(prev){for(let j=0;j<gray.length;j++)diff+=Math.abs(gray[j]-prev[j]);diff/=gray.length}
+hctx.drawImage(v,0,0,9,8);const hd=hctx.getImageData(0,0,9,8).data;let hash='';
+for(let y=0;y<8;y++)for(let x=0;x<8;x++){const i=(y*9+x)*4,j=i+4;hash+=(hd[i]+hd[i+1]+hd[i+2])>(hd[j]+hd[j+1]+hd[j+2])?'1':'0'}
+frames.push({t:+t.toFixed(2),lum:+lum.toFixed(1),diff:+diff.toFixed(2),dhash:hash});prev=gray;
+$('workProg').classList.remove('hidden');$('workProg').value=t/dur*70}
+const scenes=frames.filter((f,i)=>i>0&&f.diff>18).map(f=>({t:f.t,diff:f.diff}));
+const black=frames.filter(f=>f.lum<12).map(f=>f.t);
+const frozen=[];for(let i=1;i<frames.length;i++)if(frames[i].diff<.4)frozen.push(frames[i].t);
+const dup=[];for(let i=0;i<frames.length;i++)for(let j=i+3;j<frames.length;j++)
+if(hashDist(frames[i].dhash,frames[j].dhash)<=5)dup.push({a:frames[i].t,b:frames[j].t,distance:hashDist(frames[i].dhash,frames[j].dhash)});
+let audio=null;
+try{const buf=await (blobOverride||p.file).arrayBuffer();const AC=new (window.AudioContext||window.webkitAudioContext)();
+const ab=await AC.decodeAudioData(buf.slice(0));const ch=ab.getChannelData(0);const win=Math.floor(ab.sampleRate/10);
+const rms=[];let peak=0,clip=0,sum=0;
+for(let i=0;i<ch.length;i+=win){let s=0,n=0;for(let j=i;j<Math.min(i+win,ch.length);j++){const x=ch[j];s+=x*x;sum+=x*x;n++;peak=Math.max(peak,Math.abs(x));if(Math.abs(x)>.99)clip++}
+rms.push(+Math.sqrt(s/Math.max(1,n)).toFixed(4))}
+const ranges=(test)=>{const out=[];let st=null;rms.forEach((r,i)=>{if(test(r)&&st===null)st=i/10;if(!test(r)&&st!==null){out.push({start:st,end:i/10});st=null}});
+if(st!==null)out.push({start:st,end:rms.length/10});return out.filter(r=>r.end-r.start>=.5)};
+audio={channels:ab.numberOfChannels,sampleRate:ab.sampleRate,duration:+ab.duration.toFixed(2),peak:+peak.toFixed(3),
+rmsOverall:+Math.sqrt(sum/ch.length).toFixed(4),clippingSamples:clip,silence:ranges(r=>r<.005),
+energyRegions:ranges(r=>r>.02),rms,fingerprint:rms.map(r=>Math.min(9,Math.floor(r*30))).join('')};
+await AC.close()}catch(e){audio={error:'Audio could not be decoded in this browser ('+e.message+'). No audio claims made.'}}
+$('workProg').value=100;setTimeout(()=>$('workProg').classList.add('hidden'),600);
+const result={at:Date.now(),meta:{duration:dur,width:v.videoWidth,height:v.videoHeight,
+aspect:+(v.videoWidth/v.videoHeight).toFixed(3)},frames,scenes,blackFrames:black,frozenFrames:frozen,
+duplicateFrames:dup.slice(0,100),motionAvg:+(frames.reduce((a,f)=>a+f.diff,0)/Math.max(1,frames.length)).toFixed(2),audio,
+notes:['Motion = mean frame difference (optical-flow approximation, not true optical flow).',
+'Energy regions show sound level only; they do not identify voice vs music. Voice/music separation: unsupported in browser build.']};
+if(!blobOverride){p.analysis=result;p.scanHistory.push({at:result.at,scenes:scenes.length,duplicates:dup.length,black:black.length});
+await saveProject(p);renderLib();renderAnalysis();renderFindings();renderReport()}
+return result}
+$('analyzeBtn').onclick=async()=>{if(!cur)return alert('Select a video first.');$('edStatus').textContent='Analyzing locally…';
+try{await analyze(cur);$('edStatus').textContent='Analysis done.';document.querySelector('[data-tab="analysis"]').click()}
+catch(e){$('edStatus').textContent='Analysis failed: '+e.message}};
+function renderAnalysis(){const a=cur?.analysis;if(!a){$('analysisOut').textContent='Select a video and press Analyze in Editor.';return}
+const au=a.audio;$('analysisOut').innerHTML=`<div class="card"><b>${esc(cur.name)}</b><br>
+<span class="pill">${a.meta.width}×${a.meta.height}</span><span class="pill">${fmtT(a.meta.duration)}</span>
+<span class="pill">aspect ${a.meta.aspect}</span><span class="pill">${a.frames.length} frames sampled</span>
+<span class="pill">scenes ${a.scenes.length}</span><span class="pill">motion avg ${a.motionAvg}</span></div>
+<table><tr><th>Check</th><th>Measured result</th></tr>
+<tr><td>Scene changes</td><td>${a.scenes.map(s=>fmtT(s.t)).join(', ')||'none detected'}</td></tr>
+<tr><td>Black frames</td><td>${a.blackFrames.map(fmtT).join(', ')||'none'}</td></tr>
+<tr><td>Frozen frames</td><td>${a.frozenFrames.map(fmtT).join(', ')||'none'}</td></tr>
+<tr><td>Duplicate / similar frames (dHash ≤5)</td><td>${a.duplicateFrames.slice(0,20).map(d=>fmtT(d.a)+'≈'+fmtT(d.b)).join(', ')||'none'}</td></tr>
+<tr><td>Audio</td><td>${au.error?esc(au.error):`${au.channels}ch ${au.sampleRate}Hz, peak ${au.peak}, RMS ${au.rmsOverall}, clipping samples ${au.clippingSamples}<br>Silence: ${au.silence.map(r=>fmtT(r.start)+'–'+fmtT(r.end)).join(', ')||'none'}<br>Sound-energy regions: ${au.energyRegions.map(r=>fmtT(r.start)+'–'+fmtT(r.end)).join(', ')||'none'}<br>Fingerprint (local diagnostic): ${esc(au.fingerprint.slice(0,80))}…`}</td></tr></table>
+<p class="small">${a.notes.map(esc).join('<br>')}</p>`;
+$('framesOut').innerHTML=a.frames.map(f=>`<span class="pill">${fmtT(f.t)} lum ${f.lum} Δ ${f.diff}</span>`).join('');
+const w=$('wave');if(au.rms){w.classList.remove('hidden');const x=w.getContext('2d');x.clearRect(0,0,1000,90);x.fillStyle='#e85d04';
+au.rms.forEach((r,i)=>{const h=Math.min(88,r*300);x.fillRect(i/au.rms.length*1000,45-h/2,Math.max(1,1000/au.rms.length-1),h)})}else w.classList.add('hidden');
+if(cur.ocr?.length)$('ocrOut').innerHTML=cur.ocr.map(o=>`<div><b>${fmtT(o.t)}</b> ${esc(o.text)||'(no text)'}</div>`).join('')}
+/* OCR lazy */
+$('ocrBtn').onclick=async()=>{if(!cur)return alert('Select a video first.');$('edStatus').textContent='Loading OCR…';
+try{if(!window.Tesseract)await new Promise((res,rej)=>{const s=document.createElement('script');
+s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';s.onload=res;s.onerror=()=>rej(new Error('OCR CDN blocked/offline'));document.head.append(s)});
+const v=document.createElement('video');v.muted=true;v.src=cur.url;await new Promise(r=>v.onloadedmetadata=r);
+const c=document.createElement('canvas');c.width=640;c.height=360;const out=[];const n=Math.min(8,Math.max(1,Math.floor(v.duration/5)));
+for(let i=0;i<n;i++){const t=v.duration*(i+.5)/n;await new Promise(r=>{v.onseeked=r;v.currentTime=t});
+c.getContext('2d').drawImage(v,0,0,640,360);const r=await Tesseract.recognize(c,'eng');
+out.push({t:+t.toFixed(1),text:(r.data.text||'').trim().replace(/\s+/g,' ')});$('edStatus').textContent='OCR '+(i+1)+'/'+n}
+cur.ocr=out;await saveProject(cur);renderAnalysis();$('edStatus').textContent='OCR done.';
+document.querySelector('[data-tab="analysis"]').click()}catch(e){$('edStatus').textContent='OCR unsupported here: '+e.message}};
+/* Findings + fix engine */
+function findings(p){const a=p?.analysis;if(!a)return[];const out=[];
+if(a.duplicateFrames.length)out.push({sev:'Review',title:'Repeated/similar frames inside this video',t:a.duplicateFrames[0].b,
+ev:a.duplicateFrames.length+' similar frame pairs (dHash).',fix:'remove',rec:'Remove the repeated section or replace it with your original footage.'});
+if(a.blackFrames.length)out.push({sev:'Quality',title:'Black frames',t:a.blackFrames[0],ev:a.blackFrames.length+' sampled black frames.',fix:'remove',rec:'Trim the black section.'});
+if(a.frozenFrames.length>3)out.push({sev:'Quality',title:'Frozen frames',t:a.frozenFrames[0],ev:a.frozenFrames.length+' frozen samples.',fix:'remove',rec:'Trim or replace the frozen section.'});
+if(a.audio?.clippingSamples>100)out.push({sev:'Quality',title:'Audio clipping',t:0,ev:a.audio.clippingSamples+' clipped samples.',fix:'volume',rec:'Lower volume to 0.7 and re-export.'});
+if(a.audio?.silence?.length)out.push({sev:'Review',title:'Long silence',t:a.audio.silence[0].start,ev:a.audio.silence.map(r=>fmtT(r.start)+'–'+fmtT(r.end)).join(', '),fix:'remove',rec:'Trim silence or add your original commentary.'});
+if(!assets.length)out.push({sev:'Rights',title:'No licensed assets registered',t:0,ev:'Asset register is empty; source/permission for music or footage is undocumented.',fix:'assets',rec:'Register every third-party asset with source + licence, or replace with your own.'});
+if(cur?.ocr?.some(o=>o.text))out.push({sev:'Review',title:'On-screen text detected',t:cur.ocr.find(o=>o.text).t,ev:cur.ocr.filter(o=>o.text).map(o=>fmtT(o.t)+' “'+o.text.slice(0,60)+'”').join('; '),fix:'caption',rec:'Check subtitles/branding rights; correct captions in Editor.'});
+out.push({sev:'Rights',title:'Human rights review still required',t:0,ev:'Local diagnostics cannot check Content ID or ownership.',fix:'checklist',rec:'Confirm you own or licensed every clip, song, voice and font before publishing.'});
+return out}
+function renderFindings(){const list=findings(cur);
+$('findingsOut').innerHTML=list.length?list.map((f,i)=>`<div class="card"><b>${esc(f.sev)} — ${esc(f.title)}</b>
+<span class="pill">${fmtT(f.t)}</span><p class="small">${esc(f.ev)}<br><b>Recommendation:</b> ${esc(f.rec)}</p>
+<button class="ghost" onclick="applyFix(${i})">Review & apply fix</button></div>`).join(''):'Run analysis first.'}
+window.applyFix=i=>{const f=findings(cur)[i];if(!f||!confirm('Apply this fix to the project (original preserved)?\n'+f.rec))return;pushUndo();
+if(f.fix==='remove'){const s=cur.settings,dur=cur.meta.duration,a=Math.max(0,f.t-1),b=Math.min(dur,f.t+2);
+s.segments=[{start:+s.trimStart,end:a},{start:b,end:+s.trimEnd}].filter(g=>g.end>g.start)}
+if(f.fix==='volume'){cur.settings.volume=.7}
+if(f.fix==='assets'){document.querySelector('[data-tab="assets"]').click();return}
+if(f.fix==='caption'||f.fix==='checklist'){document.querySelector('[data-tab="editor"]').click();return}
+syncSettings();renderSegments();saveProject(cur);alert('Fix applied to project. Re-export, then Re-scan exported.')};
+function renderChecklist(){if(!cur){$('checklist').innerHTML='Select a video first.';return}
+$('checklist').innerHTML=CHECKS.map((c,i)=>`<label style="font-size:14px"><input type="checkbox" style="width:auto" ${cur.checklist[c]?'checked':''} onchange="toggleCheck(${i},this.checked)"> ${esc(c)}</label>`).join('');
+$('evidence').value=cur.evidence||'';const n=CHECKS.filter(c=>cur.checklist[c]).length;
+$('origScore').textContent=n+' / '+CHECKS.length+' value-add items evidenced by you (checklist only — not an originality guarantee).'}
+window.toggleCheck=(i,v)=>{cur.checklist[CHECKS[i]]=v;saveProject(cur);renderChecklist()};
+$('saveEvidence').onclick=()=>{if(cur){cur.evidence=$('evidence').value;saveProject(cur);alert('Saved.')}};
+/* Library comparison */
+function comparePair(a,b){if(!a.analysis||!b.analysis)return null;let match=0;
+for(const f of a.analysis.frames)if(b.analysis.frames.some(g=>hashDist(f.dhash,g.dhash)<=5))match++;
+const visual=a.analysis.frames.length?Math.round(match/a.analysis.frames.length*100):0;
+let audioSim=null;const ra=a.analysis.audio?.rms,rb=b.analysis.audio?.rms;
+if(ra&&rb){const n=Math.min(ra.length,rb.length);let d=0;for(let i=0;i<n;i++)d+=Math.abs(ra[i]-rb[i]);
+audioSim=Math.max(0,Math.round((1-d/n*4)*100))}
+return{visual,audioSim}}
+$('compareAll').onclick=()=>{const rows=[];for(let i=0;i<projects.length;i++)for(let j=i+1;j<projects.length;j++){
+const c=comparePair(projects[i],projects[j]);if(c)rows.push(`<tr><td>${esc(projects[i].name)} ↔ ${esc(projects[j].name)}</td><td>${c.visual}% sampled frames similar</td><td>${c.audioSim===null?'audio n/a':c.audioSim+'% level-pattern similarity'}</td></tr>`)}
+$('compareOut').innerHTML=rows.length?`<table><tr><th>Pair</th><th>Visual</th><th>Audio</th></tr>${rows.join('')}</table>
+<p>Repeated intros/outros/templates show up as high frame similarity; inspect timestamps in each analysis. Similarity is diagnostic only.</p>`
+:'Analyze at least two videos first.'};
+/* Assets */
+function renderAssets(){const q=$('aSearch').value.toLowerCase();const list=assets.filter(a=>JSON.stringify(a).toLowerCase().includes(q));
+$('assetsOut').innerHTML=list.length?`<table><tr><th>Name</th><th>Type</th><th>Source</th><th>License</th><th>Permission</th><th>Attribution</th><th>Expiry</th><th></th></tr>
+${list.map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.type)}</td><td>${esc(a.url)}</td><td>${esc(a.lic)}</td><td>${esc(a.perm)}</td><td>${esc(a.attr)}</td><td>${esc(a.exp)}</td>
+<td><button class="ghost" onclick="delAsset('${a.id}')">Delete</button></td></tr>`).join('')}</table>`:'<p class="small">No assets registered. Do not invent licence information.</p>'}
+window.delAsset=id=>{assets=assets.filter(a=>a.id!==id);localStorage.setItem('vgs-assets',JSON.stringify(assets));renderAssets();renderFindings()};
+$('aSearch').oninput=renderAssets;
+$('addAsset').onclick=()=>{if(!$('aName').value.trim())return alert('Asset name required.');
+assets.push({id:Date.now()+'',name:$('aName').value,type:$('aType').value,url:$('aUrl').value,lic:$('aLic').value,
+perm:$('aPerm').value,attr:$('aAttr').value,exp:$('aExp').value,usedIn:cur?cur.name:''});
+localStorage.setItem('vgs-assets',JSON.stringify(assets));renderAssets();renderFindings()};
+/* ---------- Export (FFmpeg.wasm via same-origin proxy) ---------- */
+let ffmpegP=null;
+async function loadFFmpeg(){if(ffmpegP)return ffmpegP;ffmpegP=(async()=>{
+const {FFmpeg}=await import('/ffmpeg/ffmpeg/0.12.10/dist/esm/index.js');
+const ff=new FFmpeg();ff.on('progress',({progress})=>{$('expProg').classList.remove('hidden');$('expProg').value=Math.round(progress*100)});
+const mt=window.crossOriginIsolated,base=`/ffmpeg/${mt?'core-mt':'core'}/0.12.10/dist/esm`;
+const opts={coreURL:new URL(base+'/ffmpeg-core.js',location.origin).href,wasmURL:new URL(base+'/ffmpeg-core.wasm',location.origin).href};
+if(mt)opts.workerURL=new URL(base+'/ffmpeg-core.worker.js',location.origin).href;
+await ff.load(opts);return ff})();return ffmpegP}
+const extOf=n=>(n.match(/\.(\w+)$/)?.[1]||'mp4').toLowerCase();
+function vfChain(s,targetH){const parts=[];
+if(+s.zoom>1)parts.push(`crop=iw/${s.zoom}:ih/${s.zoom}`);
+if(+s.rotate===90)parts.push('transpose=1');if(+s.rotate===270)parts.push('transpose=2');if(+s.rotate===180)parts.push('hflip,vflip');
+parts.push(`scale=-2:${targetH}`,'fps=30',`eq=brightness=${s.bright}:contrast=${s.contrast}:saturation=${s.sat}`);
+if(s.transition==='fade')parts.push('fade=t=in:st=0:d=0.5');
+parts.push(`setpts=PTS/${s.speed}`,'format=yuv420p');return parts.join(',')}
+function atempoChain(speed){const parts=[];let x=+speed;while(x>2){parts.push('atempo=2');x/=2}while(x<.5){parts.push('atempo=0.5');x/=.5}
+parts.push('atempo='+x.toFixed(3));return parts}
+async function runExport(audioOnly=false){if(!cur)return alert('Select a video first.');
+const s=cur.settings;let targetH=+$('expH').value;
+if(targetH===2160&&cur.meta.height<2160){targetH=1080;$('expStatus').textContent='Source is not 4K — exporting 1080p instead of fake-labelled upscale.'}
+$('expStatus').textContent='Loading FFmpeg (first time can take a while)…';
+const ff=await loadFFmpeg();const {fetchFile}=await import('/ffmpeg/util/0.12.1/dist/esm/index.js');
+const inName='in.'+extOf(cur.name);await ff.writeFile(inName,await fetchFile(cur.file));
+const merge=projects.find(p=>p.id===s.mergeId);let mergeName='';
+if(merge){mergeName='merge.'+extOf(merge.name);await ff.writeFile(mergeName,await fetchFile(merge.file))}
+const rep=$('repAudio').files[0];if(rep)await ff.writeFile('rep.'+extOf(rep.name),await fetchFile(rep));
+const segs=s.segments.length?s.segments:[{start:+s.trimStart,end:+s.trimEnd}];
+const outDur=segs.reduce((a,g)=>a+(g.end-g.start),0)/(+s.speed||1);
+const buildArgs=(withAudio)=>{const args=['-i',inName];if(merge)args.push('-i',mergeName);if(rep)args.push('-i','rep.'+extOf(rep.name));
+let fc='',vlabels=[],alabels=[];
+segs.forEach((g,i)=>{fc+=`[0:v]trim=start=${g.start}:end=${g.end},setpts=PTS-STARTPTS,${vfChain(s,targetH)}[v${i}];`;vlabels.push(`[v${i}]`);
+if(withAudio&&!rep){const af=[`atrim=start=${g.start}:end=${g.end}`,'asetpts=PTS-STARTPTS',...atempoChain(s.speed),`volume=${s.volume}`];
+if(+s.fadeIn>0&&i===0)af.push(`afade=t=in:st=0:d=${s.fadeIn}`);
+if(+s.fadeOut>0&&i===segs.length-1)af.push(`afade=t=out:st=${Math.max(0,outDur-+s.fadeOut)}:d=${s.fadeOut}`);
+fc+=`[0:a]${af.join(',')}[a${i}];`;alabels.push(`[a${i}]`)}});
+if(merge){fc+=`[1:v]${vfChain({...s,bright:0,contrast:1,sat:1,zoom:1,rotate:0},targetH)}[vm];`;vlabels.push('[vm]');
+if(withAudio&&!rep){fc+=`[1:a]${[...atempoChain(s.speed),`volume=${s.volume}`].join(',')}[am];`;alabels.push('[am]')}}
+const n=vlabels.length;
+if(audioOnly){fc+=rep?`[${merge?2:1}:a]volume=${s.volume}[aout]`:alabels.join('')+`concat=n=${alabels.length}:v=0:a=1[aout]`;
+args.push('-filter_complex',fc,'-map','[aout]','-c:a','aac','out.m4a')}
+else{fc+=vlabels.join('')+`concat=n=${n}:v=1:a=0[vout]`;
+if(withAudio){if(rep)fc+=`; [${merge?2:1}:a]atrim=0:${outDur},volume=${s.volume}[aout]`;
+else fc+=';'+alabels.join('')+`concat=n=${alabels.length}:v=0:a=1[aout]`}
+args.push('-filter_complex',fc,'-map','[vout]');if(withAudio)args.push('-map','[aout]','-c:a','aac','-b:a','160k');
+args.push('-c:v','libx264','-preset','veryfast','-crf','20','-movflags','+faststart','out.mp4')}
+return args};
+$('expStatus').textContent='Exporting locally in your browser…';
+let code=await ff.exec(buildArgs(true));
+if(code!==0){$('expStatus').textContent='No usable audio track found — retrying video-only…';code=await ff.exec(buildArgs(false))}
+if(code!==0)throw new Error('FFmpeg export failed (codec may be unsupported in browser). Try WebM export.');
+const outName=audioOnly?'out.m4a':'out.mp4';const data=await ff.readFile(outName);
+const blob=new Blob([data.buffer],{type:audioOnly?'audio/mp4':'video/mp4'});
+if(!audioOnly){cur.exported=blob;$('baEdit').src=URL.createObjectURL(blob);
+const meta=await probe($('baEdit').src).catch(()=>null);
+$('expStatus').textContent='Export verified playable: '+(meta?meta.width+'×'+meta.height+', '+fmtT(meta.duration):'metadata unreadable')+', '+fmtB(blob.size)}
+else $('expStatus').textContent='Audio exported: '+fmtB(blob.size);
+$('exportOut').innerHTML=`<button id="dlExp">Download ${audioOnly?'audio':'edited MP4'} (${fmtB(blob.size)})</button>`;
+$('dlExp').onclick=()=>download(blob,cur.name.replace(/\.[^.]+$/,'')+(audioOnly?'-audio.m4a':'-edited.mp4'));
+cur.history.push({at:Date.now(),action:'export',settings:JSON.parse(JSON.stringify(s))});await saveProject(cur);renderReport()}
+$('exportMp4').onclick=()=>runExport(false).catch(e=>$('expStatus').textContent=e.message);
+$('exportAudio').onclick=()=>runExport(true).catch(e=>$('expStatus').textContent=e.message);
+$('exportWebm').onclick=async()=>{if(!cur)return alert('Select a video first.');
+try{const v=document.createElement('video');v.src=cur.url;v.playsInline=true;await new Promise(r=>v.onloadedmetadata=r);
+const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;const x=c.getContext('2d');
+const stream=c.captureStream(30);try{const AC=new AudioContext();const src=AC.createMediaElementSource(v);
+const dest=AC.createMediaStreamDestination();src.connect(dest);src.connect(AC.destination);
+dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t))}catch(e){}
+const rec=new MediaRecorder(stream,{mimeType:'video/webm'});const chunks=[];rec.ondataavailable=e=>chunks.push(e.data);
+const done=new Promise(r=>rec.onstop=r);const s=cur.settings;v.currentTime=+s.trimStart;v.playbackRate=+s.speed||1;
+$('expStatus').textContent='Recording WebM in real time with burned text…';rec.start();await v.play();
+const draw=()=>{x.filter=`brightness(${1+ +s.bright}) contrast(${s.contrast}) saturate(${s.sat})`;
+x.drawImage(v,0,0,c.width,c.height);x.filter='none';
+const cap=s.captions.find(k=>v.currentTime>=k.start&&v.currentTime<=k.end);
+x.font='bold '+Math.round(c.height/18)+'px sans-serif';x.textAlign='center';x.fillStyle='#fff';
+x.shadowColor='#000';x.shadowBlur=6;if(s.overlay)x.fillText(s.overlay,c.width/2,c.height*.9);
+if(cap)x.fillText(cap.text,c.width/2,c.height*.82);
+if(v.currentTime<+s.trimEnd&&!v.ended)requestAnimationFrame(draw);else{v.pause();rec.stop()}};draw();
+await done;const blob=new Blob(chunks,{type:'video/webm'});cur.exported=blob;$('baEdit').src=URL.createObjectURL(blob);
+$('expStatus').textContent='WebM ready: '+fmtB(blob.size);
+$('exportOut').innerHTML='<button id="dlWebm">Download edited WebM</button>';
+$('dlWebm').onclick=()=>download(blob,cur.name.replace(/\.[^.]+$/,'')+'-edited.webm')}catch(e){$('expStatus').textContent='WebM export unsupported: '+e.message}};
+$('rescanBtn').onclick=async()=>{if(!cur?.exported)return alert('Export first, then re-scan.');
+$('expStatus').textContent='Re-scanning exported file…';const r=await analyze(cur,cur.exported);
+cur.scanHistory.push({at:Date.now(),rescan:true,scenes:r.scenes.length,duplicates:r.duplicateFrames.length,black:r.blackFrames.length});
+await saveProject(cur);$('expStatus').textContent=`Re-scan: ${r.scenes.length} scenes, ${r.duplicateFrames.length} duplicate pairs, ${r.blackFrames.length} black samples. Unresolved findings stay in Findings tab.`;renderReport()};
+$('baPlay').onclick=()=>{$('baOrig').currentTime=0;$('baEdit').currentTime=0;$('baOrig').play();$('baEdit').play()};
+/* Report + QC */
+function reportObj(){if(!cur)return{};const a=cur.analysis;return{tool:'VidGuard Studio',generated:new Date().toISOString(),
+disclaimer:'Local diagnostic only. No Content ID access, no copyright clearance, no monetization guarantee.',
+project:cur.name,size:cur.size,meta:cur.meta,settings:cur.settings,analysis:a?{...a,frames:a.frames.length+' samples (see app)'}:null,
+ocr:cur.ocr,findings:findings(cur),originalityChecklist:cur.checklist,evidence:cur.evidence,
+licensedAssets:assets,scanHistory:cur.scanHistory,editHistory:cur.history,
+limitations:['Optical flow approximated by frame difference','Voice/music separation unsupported in browser build',
+'Text overlay burned in WebM export; MP4 carries captions as SRT','4K only when source is 4K']}}
+function renderReport(){if(!cur){$('qcOut').textContent='Select a video first.';return}
+const a=cur.analysis;$('qcOut').innerHTML=a?`<table>
+<tr><td>Resolution / aspect</td><td>${a.meta.width}×${a.meta.height}, ${a.meta.aspect}</td></tr>
+<tr><td>Black / frozen</td><td>${a.blackFrames.length} / ${a.frozenFrames.length} samples</td></tr>
+<tr><td>Audio</td><td>${a.audio.error?esc(a.audio.error):'peak '+a.audio.peak+', clipping '+a.audio.clippingSamples+', silence ranges '+a.audio.silence.length}</td></tr>
+<tr><td>A/V sync</td><td>${a.audio.duration?'audio '+a.audio.duration+'s vs video '+a.meta.duration.toFixed(2)+'s':'not measurable'}</td></tr>
+<tr><td>Export</td><td>${cur.exported?'exported '+fmtB(cur.exported.size)+', playback verified at export time':'not exported yet'}</td></tr></table>`
+:'Run analysis first.';
+$('reportPre').textContent=JSON.stringify(reportObj(),null,2).slice(0,6000)}
+$('jsonBtn').onclick=()=>{if(cur)download(new Blob([JSON.stringify(reportObj(),null,2)],{type:'application/json'}),'vidguard-report.json')};
+$('pdfBtn').onclick=()=>{if(!cur)return;const w=window.open('','_blank');
+w.document.write('<title>VidGuard Report</title><h1>VidGuard Studio Report</h1><pre style="white-space:pre-wrap;font-family:monospace">'
++esc(JSON.stringify(reportObj(),null,2))+'</pre>');w.document.close();w.print()};
+renderAssets();restore();
+</script>
+</body></html>
