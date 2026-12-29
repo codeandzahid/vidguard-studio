@@ -59,3 +59,22 @@ approval preview (Approve & export / Export without fixes / Cancel) → MP4
 export → re-scan of exported file → report. Final card shows a playable
 preview of the edited video with Download MP4 + JSON report buttons.
 Existing videos: "Auto run" on the library card or in the Editor.
+
+## Fix pass (2026-12-29)
+- Exact honest statement now shown on first launch (modal), dashboard,
+  approval preview, before manual export (acknowledgement), JSON/PDF report
+  and repetition report.
+- pHash (32×32 DCT, 64-bit) added alongside dHash; duplicate detection uses
+  dHash ≤5 or pHash ≤8. Frame samples show both hashes.
+- FPS estimate via requestVideoFrameCallback where supported (else honest
+  "not measurable"), bitrate from file size/duration.
+- Speech-like energy regions (zero-crossing heuristic, labelled not
+  identification); OCR repeated-text detection.
+- Library: Export quick action, unsupported-file message, >500MB warning.
+- Editor: microphone voice-over recording (used as replacement audio).
+- Assets: license document file name + unverified / verified-by-user status.
+- Channel repetition: fingerprint similarity + downloadable JSON report.
+- Before/after: applied edits list + before vs re-scan numbers.
+- Export: failure shows Retry button; never labels WebM as MP4; 4K only
+  from 4K source.
+See TEST-REPORT.md for Passed / Failed / Not Supported.
